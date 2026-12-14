@@ -30,6 +30,16 @@ class ConsultTests(unittest.TestCase):
                 subprocess.run(cmd, env=env, check=True, capture_output=True)
                 installed = path.read_text()
                 self.assertIn(str(ROOT / "tools/claude-consult.sh"), installed)
+                self.assertIn(str(ROOT / "workflows/design.md"), installed)
+                self.assertTrue((ROOT / "workflows/design.md").is_file())
+                self.assertIn("claude-opus-5-5", installed)
+                self.assertIn("xhigh", installed)
+                self.assertIn("выбор решения, план и дизайн", installed)
+                self.assertIn("до реализации", installed)
+                self.assertIn("правила проекта", installed)
+                self.assertIn("без обратного вызова", installed)
+                self.assertIn("Исключи секреты", installed)
+                self.assertEqual(installed.count("<!-- codex-delegation-kit:start -->"), 1)
                 self.assertIn("не запускай Claude CLI/helper, auth/status, GUI, браузер", installed)
                 self.assertIn("подтверди новый режим", installed)
                 self.assertIn("Можно использовать Claude", installed)
@@ -94,16 +104,17 @@ class ConsultTests(unittest.TestCase):
             fake = work / "claude"
             fake.write_text("#!" + sys.executable + "\n"
                             "import json, os, sys\n"
-                            "print(json.dumps([sys.argv[1:], sys.stdin.read()]))\n"
+                            "print(json.dumps([sys.argv[1:], sys.stdin.read(), os.environ.get('CODEX_KIT_IN_CONSULT')]))\n"
                             "sys.exit(int(os.environ['STATUS']))\n")
             fake.chmod(0o700)
             Path(work / "home").mkdir()
             subprocess.run([sys.executable, str(ROOT / "tools/claude-policy.py"), "allowed"], env=dict(os.environ, HOME=str(work / "home")), check=True, capture_output=True)
             cases = [
-                (0, [], "", "claude-opus-5-5", "high"),
-                (1, [], "", "claude-opus-5-5", "high"),
-                (0, ["--read-project"], "Read", "claude-opus-5-5", "high"),
-                (0, ["--model", "claude-sonnet-5-5"], "", "claude-sonnet-5-5", "high"),
+                (0, [], "", "claude-opus-5-5", "xhigh"),
+                (1, [], "", "claude-opus-5-5", "xhigh"),
+                (0, ["--read-project"], "Read", "claude-opus-5-5", "xhigh"),
+                (0, ["--model", "claude-sonnet-5-5"], "", "claude-sonnet-5-5", "xhigh"),
+                (0, ["--effort", "high"], "", "claude-opus-5-5", "high"),
                 (0, ["--effort", "medium"], "", "claude-opus-5-5", "medium"),
                 (0, ["--effort", "low", "--read-project", "--model", "sonnet"], "Read", "sonnet", "low"),
             ]
@@ -112,16 +123,28 @@ class ConsultTests(unittest.TestCase):
                 cmd = ["/bin/bash", str(ROOT / "tools/claude-consult.sh")] + options
                 run = subprocess.run(cmd, env=dict(env, STATUS=str(status)), input="Only this brief.", text=True, capture_output=True)
                 self.assertEqual(run.returncode, status, run.stderr)
-                args, brief = json.loads(run.stdout)
+                args, brief, in_consult = json.loads(run.stdout)
+                self.assertEqual(in_consult, "1")
                 self.assertEqual(brief, "Only this brief.")
                 self.assertIn("--print", args)
                 self.assertIn("--safe-mode", args)
+                self.assertIn("--restricted", args)
+                role = args[args.index("--append-system-prompt") + 1]
+                self.assertIn("проектировщик и дизайнер", role)
+                self.assertIn("план реализации", role)
                 self.assertIn("--strict-mcp-config", args)
                 self.assertEqual(args[args.index("--tools") + 1], tools)
                 self.assertEqual(args[args.index("--model") + 1], model)
                 self.assertEqual(args[args.index("--effort") + 1], effort)
 
-            for options in [["--model"], ["--effort", "--read-project"], ["--tools", "Bash"]]:
+            nested = subprocess.run(["/bin/bash", str(ROOT / "tools/claude-consult.sh")],
+                                    env=dict(env, CODEX_KIT_IN_CONSULT="1"), input="nested",
+                                    text=True, capture_output=True)
+            self.assertEqual(nested.returncode, 77)
+            self.assertEqual(nested.stdout, "")
+            self.assertIn("Nested", nested.stderr)
+
+            for options in [["--model"], ["--effort", "bogus"], ["--effort", "--read-project"], ["--tools", "Bash"]]:
                 with self.subTest(options=options):
                     cmd = ["/bin/bash", str(ROOT / "tools/claude-consult.sh")] + options
                     run = subprocess.run(cmd, env=env, input="Only this brief.", text=True, capture_output=True)
