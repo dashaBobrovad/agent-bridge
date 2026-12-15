@@ -38,7 +38,20 @@ class ConsultTests(unittest.TestCase):
                 self.assertIn("до реализации", installed)
                 self.assertIn("правила проекта", installed)
                 self.assertIn("без обратного вызова", installed)
-                self.assertIn("Исключи секреты", installed)
+                self.assertIn("В режиме ALLOWED во всех проектах и новых чатах", installed)
+                self.assertIn("весь рабочий пакет текущей задачи", installed)
+                self.assertIn("все внутренние сведения о продукте и коде", installed)
+                self.assertIn("исходники из закрытых репозиториев", installed)
+                self.assertIn("в бриф, передавать фрагменты и полные файлы", installed)
+                self.assertIn("Если запрещен сам вызов Claude, останови его", installed)
+                self.assertIn("независимого публичного источника", installed)
+                self.assertIn("Не передавай отклоненные данные даже частями или в пересказе", installed)
+                self.assertIn("Не спрашивай повторно о вызове", installed)
+                self.assertIn("до явной смены режима пользователем", installed)
+                self.assertIn("в BLOCKED и при ошибке проверки ничего не передавай", installed)
+                self.assertIn("Исключи секреты, ключи, токены, файлы `.env`", installed)
+                self.assertIn("без доступа к оригиналу", installed)
+                self.assertNotIn("Если пользователь уже разрешил передачу", installed)
                 self.assertEqual(installed.count("<!-- codex-delegation-kit:start -->"), 1)
                 self.assertIn("не запускай Claude CLI/helper, auth/status, GUI, браузер", installed)
                 self.assertIn("подтверди новый режим", installed)
@@ -77,6 +90,37 @@ class ConsultTests(unittest.TestCase):
             self.assertEqual(policy["policy"], "blocked")
             subprocess.run([sys.executable, str(ROOT / "scripts/setup.py"), "--codex"], env=env, check=True, capture_output=True)
             self.assertEqual(json.loads((home / ".local/state/codex-delegation-kit/claude-policy.json").read_text())["policy"], "blocked")
+
+    def test_standing_permission_follows_user_across_projects_until_revoked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            fake = home / "claude"
+            fake.write_text("#!" + sys.executable + "\nimport sys\nprint(sys.stdin.read())\n")
+            fake.chmod(0o700)
+            env = dict(os.environ, HOME=directory, PATH=directory)
+            policy = [sys.executable, str(ROOT / "tools/claude-policy.py")]
+            setup = [sys.executable, str(ROOT / "scripts/setup.py"), "--codex"]
+            consult = ["/bin/bash", str(ROOT / "tools/claude-consult.sh"), "--read-project"]
+            projects = [home / "first", home / "second"]
+            for project in projects:
+                project.mkdir()
+            subprocess.run(policy + ["allowed"], env=env, check=True, capture_output=True)
+            for project in projects:
+                config = project / "codex"
+                local = dict(env, CODEX_HOME=str(config))
+                subprocess.run(setup, env=local, check=True, capture_output=True)
+                self.assertIn("постоянное разрешение", (config / "AGENTS.md").read_text())
+                run = subprocess.run(consult, cwd=project, env=local, input="fixture",
+                                     text=True, capture_output=True, check=True)
+                self.assertEqual(run.stdout.strip(), "fixture")
+            for mode in ("blocked", "ask"):
+                subprocess.run(policy + [mode], env=env, check=True, capture_output=True)
+                for project in projects:
+                    local = dict(env, CODEX_HOME=str(project / "codex"))
+                    run = subprocess.run(consult, cwd=project, env=local, input="fixture",
+                                         text=True, capture_output=True)
+                    self.assertEqual(run.returncode, 77)
+                    self.assertEqual(run.stdout, "")
 
     def test_malformed_hook_configuration_is_preserved_and_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
