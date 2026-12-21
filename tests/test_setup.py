@@ -14,6 +14,33 @@ spec.loader.exec_module(setup)
 
 
 class SetupTests(unittest.TestCase):
+    def test_antigravity_context_requires_opt_in_and_can_be_revoked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory)
+            path = config / "AGENTS.md"
+            path.write_text("Personal rule\n" + setup.TASK_CONTEXT + "\n")
+            env = dict(os.environ, HOME=directory, CODEX_HOME=directory)
+            cmd = [sys.executable, "-B", str(ROOT / "scripts/setup.py"), "--codex"]
+
+            def install(*extra):
+                subprocess.run(cmd + list(extra), env=env, check=True, capture_output=True)
+                return path.read_text().partition(setup.START)[2]
+
+            self.assertIn("получи отдельное согласие", install())
+            active = install("--antigravity-context", "task")
+            self.assertIn("Пользователь разрешил передавать Google", active)
+            self.assertIn("Только по прямой просьбе обратиться к Antigravity", active)
+            self.assertIn("персональные и учетные данные и материалы других задач", active)
+            self.assertIn("без повторного согласования", active)
+            self.assertNotIn("получи отдельное согласие", active)
+            self.assertEqual(active, install())
+            self.assertIn("получи отдельное согласие", install("--antigravity-context", "ask"))
+            self.assertNotIn(setup.TASK_CONTEXT, install())
+            install("--antigravity-context", "task")
+            install("--disable")
+            self.assertIn("получи отдельное согласие", install())
+            self.assertFalse((config / ".local/state/codex-delegation-kit/claude-policy.json").exists())
+
     def test_managed_update_preserves_unrelated_instructions(self):
         original = "before\n" + setup.START + "\nold\n" + setup.END + "\nafter\n"
         block = setup.managed_block(Path("/kit"), Path("/config/read"))
