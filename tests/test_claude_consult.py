@@ -188,6 +188,17 @@ class ConsultTests(unittest.TestCase):
             self.assertEqual(nested.stdout, "")
             self.assertIn("Nested", nested.stderr)
 
+            policy = [sys.executable, str(ROOT / "tools/claude-policy.py")]
+            subprocess.run(policy + ["economy"], env=env, check=True, capture_output=True)
+            for options, expected in (([], "high"), (["--effort", "medium"], "medium")):
+                cmd = ["/bin/bash", str(ROOT / "tools/claude-consult.sh")] + options
+                run = subprocess.run(cmd, env=env, input="Only this brief.", text=True,
+                                     capture_output=True, check=True)
+                args, brief, _ = json.loads(run.stdout)
+                self.assertEqual(args[args.index("--effort") + 1], expected)
+                self.assertIn("ключевом решении", args[args.index("--append-system-prompt") + 1])
+                self.assertEqual(brief, "Only this brief.")
+
             for options in [["--model"], ["--effort", "bogus"], ["--effort", "--read-project"], ["--tools", "Bash"]]:
                 with self.subTest(options=options):
                     cmd = ["/bin/bash", str(ROOT / "tools/claude-consult.sh")] + options
@@ -195,3 +206,9 @@ class ConsultTests(unittest.TestCase):
                     self.assertEqual(run.returncode, 2, run.stderr)
                     self.assertEqual(run.stdout, "")
                     self.assertIn("Usage:", run.stderr)
+
+            subprocess.run(policy + ["antigravity"], env=env, check=True, capture_output=True)
+            run = subprocess.run(["/bin/bash", str(ROOT / "tools/claude-consult.sh")],
+                                 env=env, input="unused", text=True, capture_output=True)
+            self.assertEqual(run.returncode, 77)
+            self.assertEqual(run.stdout, "")

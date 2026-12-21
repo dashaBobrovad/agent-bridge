@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 # new or inconsistent route. Old helpers still see blocked for Antigravity.
 DEFAULTS = {"allowed": "full", "blocked": "solo", "ask": "ask"}
 POLICIES = {mode: policy for policy, mode in DEFAULTS.items()}
-POLICIES.update(antigravity="blocked")
+POLICIES.update(economy="allowed", antigravity="blocked")
 
 
 def invalid_state():
@@ -87,12 +87,14 @@ ENABLE = {"можно использовать claude", "можно исполь
 ASK = {"спрашивай перед использованием claude", "спрашивай перед использованием клод", "спрашивай перед использованием клауд"}
 COMMANDS = {text: "blocked" for text in DISABLE}
 COMMANDS.update({text: "allowed" for text in ENABLE})
+COMMANDS.update({text + " экономно": "economy" for text in ENABLE})
 COMMANDS.update({text: "ask" for text in ASK})
 COMMANDS.update({"режим antigravity": "antigravity", "режим антигравити": "antigravity",
                  "только codex": "solo", "только кодекс": "solo"})
 
 ROUTING = {
     "full": "Claude leads solution design, planning and review (Opus 5.5 xhigh, workflows/design.md).",
+    "economy": "Claude economy (Opus 5.5 high, workflows/economy.md). Codex handles routine work. Batch key decisions and final review for substantial work.",
     "antigravity": "Use Antigravity only on direct user request for a specific brief. No automatic tasks, file sharing or fallback.",
     "solo": "Use Codex alone.",
     "ask": "Antigravity is off.",
@@ -268,7 +270,7 @@ def hook():
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=("hook", "status", "route", "ask", "blocked", "allowed", "antigravity", "solo", "ack"))
+    p.add_argument("command", choices=("hook", "status", "route", "ask", "blocked", "allowed", "economy", "antigravity", "solo", "ack"))
     args = p.parse_args()
     if args.command == "hook":
         hook()

@@ -58,11 +58,13 @@ sys.exit(config.get("code", 0))
     def test_exact_switch_and_legacy_commands(self):
         for prompt, mode, policy in [
             ("Можно использовать Claude", "full", "allowed"),
+            ("Можно использовать Claude экономно", "economy", "allowed"),
             ("Режим Antigravity", "antigravity", "blocked"),
             ("Не используй Claude", "antigravity", "blocked"),
             ("Только Codex", "solo", "blocked"),
             ("РЕЖИМ АНТИГРАВИТИ!", "antigravity", "blocked"),
             ("Спрашивай перед использованием Claude", "ask", "ask"),
+            ("Можно использовать клод экономно.", "economy", "allowed"),
             ("Можно использовать Claude", "full", "allowed"),
             ("Не используй Claude", "solo", "blocked"),
         ]:
@@ -75,8 +77,8 @@ sys.exit(config.get("code", 0))
 
     def test_no_switch_on_mention_or_quoted_instructions(self):
         self.hook(prompt="Только Codex")
-        for text in ('«Режим Antigravity»', 'Режим Antigravity и еще текст', '"Можно использовать Claude"',
-                     'Пример: Можно использовать Claude', 'Режим Antigravity\nМожно использовать Claude'):
+        for text in ('«Режим Antigravity»', 'Режим Antigravity и еще текст', '"Можно использовать Claude экономно"',
+                     'Пример: Можно использовать Claude экономно', 'Режим Antigravity\nМожно использовать Claude'):
             self.hook(prompt=text)
         self.assert_mode("solo", "blocked")
 
@@ -85,7 +87,7 @@ sys.exit(config.get("code", 0))
         for policy, mode in (("allowed", "full"), ("blocked", "solo"), ("ask", "ask")):
             self.state.write_text(json.dumps({"policy": policy}))
             self.assert_mode(mode, policy)
-        for policy, mode in (("allowed", "antigravity"), ("blocked", "full"), ("allowed", "future")):
+        for policy, mode in (("allowed", "antigravity"), ("blocked", "economy"), ("allowed", "future")):
             self.state.write_text(json.dumps({"policy": policy, "mode": mode}))
             self.assertEqual(self.cli_run(POLICY, "route").returncode, 77)
             self.assertEqual(self.cli_run(AGY, data="test").returncode, 77)
@@ -106,13 +108,13 @@ sys.exit(config.get("code", 0))
             r = self.cli_run(ROOT / "scripts/setup.py", "--codex")
             self.assertEqual(r.returncode, 0, r.stderr)
             text = (config / "AGENTS.md").read_text()
-            for item in (str(AGY), "--model claude-opus-5-5-high",
+            for item in (str(AGY), str(ROOT / "workflows/economy.md"), "Можно использовать Claude экономно",
                          "Режим Antigravity", "Только Codex"):
                 self.assertEqual(text.count(item), 1)
             self.assert_mode("antigravity", "blocked")
 
     def test_disabled_nested_missing_cli_and_empty(self):
-        for command in ("ask", "allowed", "solo"):
+        for command in ("ask", "allowed", "economy", "solo"):
             self.cli_run(POLICY, command)
             self.assertEqual(self.cli_run(AGY, data="text").returncode, 77)
         self.hook(prompt="Режим Antigravity")
